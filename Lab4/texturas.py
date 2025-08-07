@@ -3,7 +3,7 @@ import sys
 import numpy as np
 from gl import Renderer, TRIANGLES, barycentric, sample_texture_nearest
 from model import Model
-from shaders import vertexShader, radioactive_fragment_shader, waveVertexShader, waveFragmentShader
+from shaders import vertexShader, radioactive_fragment_shader, waveVertexShader, copperFragmentShader, bwFragmentShader
 from BMP_Writer import GenerateBMP
 
 OBJ_PATH = "hola.obj"
@@ -80,7 +80,7 @@ def blend(src_rgb, dst_rgb, alpha):
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    pygame.display.set_caption("Wave + Radioactive Shader (R=radioactive, T=waves)")
+    pygame.display.set_caption("Shaders (R=radioactive, T=waves, C=copper, M=bw)")
     clock = pygame.time.Clock()
     pygame.font.init()
     font = pygame.font.SysFont(None, 24)
@@ -133,6 +133,8 @@ def main():
 
     use_radioactive = False
     use_waves = False
+    use_copper = False
+    use_bw = False
     start_time = pygame.time.get_ticks() / 1000.0
 
     running = True
@@ -150,6 +152,12 @@ def main():
                 elif ev.key == pygame.K_t:
                     use_waves = not use_waves
                     print("Wave shader:", "ON" if use_waves else "OFF")
+                elif ev.key == pygame.K_c:
+                    use_copper = not use_copper
+                    print("Copper shader:", "ON" if use_copper else "OFF")
+                elif ev.key == pygame.K_m:
+                    use_bw = not use_bw
+                    print("B/W shader:", "ON" if use_bw else "OFF")
 
         rend.glClear()
         model_matrix = model.GetModelMatrix()
@@ -163,7 +171,6 @@ def main():
             n1 = vertex_normals[idx1]
             n2 = vertex_normals[idx2]
 
-            # aplicar vertex shaders condicionalmente
             if use_waves:
                 A = waveVertexShader(verts[idx0],
                                      modelMatrix=model_matrix,
@@ -194,17 +201,17 @@ def main():
                                      speed=0.4)
             else:
                 A = vertexShader(verts[idx0],
-                                 modelMatrix=model_matrix,
-                                 viewMatrix=np.identity(4),
-                                 projMatrix=np.identity(4))
+                                modelMatrix=model_matrix,
+                                viewMatrix=np.identity(4),
+                                projMatrix=np.identity(4))
                 B = vertexShader(verts[idx1],
-                                 modelMatrix=model_matrix,
-                                 viewMatrix=np.identity(4),
-                                 projMatrix=np.identity(4))
+                                modelMatrix=model_matrix,
+                                viewMatrix=np.identity(4),
+                                projMatrix=np.identity(4))
                 C = vertexShader(verts[idx2],
-                                 modelMatrix=model_matrix,
-                                 viewMatrix=np.identity(4),
-                                 projMatrix=np.identity(4))
+                                modelMatrix=model_matrix,
+                                viewMatrix=np.identity(4),
+                                projMatrix=np.identity(4))
 
             def unpack(vs, vt_idx):
                 x, y, z = vs[0], vs[1], vs[2]
@@ -237,25 +244,27 @@ def main():
                     interp_normal = normalize(w0 * n0 + w1 * n1 + w2 * n2)
                     view_dir = np.array([0, 0, 1], dtype=float)
 
-                    # base de textura
                     u = w0 * A_uv[3] + w1 * B_uv[3] + w2 * C_uv[3]
                     v = w0 * A_uv[4] + w1 * B_uv[4] + w2 * C_uv[4]
                     tex_color = sample_texture_nearest(rend.activeTexture, u, v)
                     base_color = np.array(tex_color, dtype=float) / 255.0
 
-                    if use_waves:
-                        shaded_rgb, alpha = waveFragmentShader(base_color.tolist(), interp_normal, view_dir)
-                        final_color = shaded_rgb
-                    elif use_radioactive:
+                    if use_radioactive:
                         glow_rgb, glow_intensity, alpha = radioactive_fragment_shader(base_color.tolist(), interp_normal, view_dir, current_time)
                         existing = np.array(rend.frameBuffer[x][y], dtype=float) / 255.0
                         final_color = (alpha * np.array(glow_rgb) + (1 - alpha) * existing).tolist()
+                    elif use_copper:
+                        copper_rgb, alpha = copperFragmentShader(base_color.tolist(), interp_normal, view_dir)
+                        final_color = copper_rgb
+                    elif use_bw:
+                        bw_rgb, alpha = bwFragmentShader(base_color.tolist(), interp_normal, view_dir)
+                        final_color = bw_rgb
                     else:
                         final_color = base_color.tolist()
 
                     rend.glPoint(x, y, final_color, z=z)
 
-        status = f"Radioactive: {'ON' if use_radioactive else 'OFF'} (R)  Waves: {'ON' if use_waves else 'OFF'} (T)"
+        status = f"Radioactive: {'ON' if use_radioactive else 'OFF'} (R)  Waves: {'ON' if use_waves else 'OFF'} (T)  Copper: {'ON' if use_copper else 'OFF'} (C)  B/W: {'ON' if use_bw else 'OFF'} (M) "
         surf = font.render(status, True, (255,255,255))
         screen.blit(surf, (10,10))
 

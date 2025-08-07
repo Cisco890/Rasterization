@@ -25,24 +25,19 @@ def radioactive_fragment_shader(base_color, normal, view_dir, time):
 
     ndotv = max(0.0, np.dot(normal, view_dir))
     rim = (1 - ndotv) ** 3.0
-    pulse = 0.7 + 0.3 * np.sin(time * 3.5)
-    pulse = max(0.0, pulse)
-    glow_intensity = rim * pulse
+    glow_intensity = rim
     purple = np.array([0.75, 0.2, 1.0], dtype=float)
     alpha = min(1.0, glow_intensity * 0.7)
     glow_rgb = purple * glow_intensity
     return glow_rgb.tolist(), glow_intensity, alpha
 
 def waveVertexShader(vertex, **kwargs):
-
     normal = normalize(kwargs.get("vertexNormal", [0, 0, 1]))
-    time = kwargs.get("time", 0.0)
-    amplitude = kwargs.get("amplitude", 0.04)
-    frequency = kwargs.get("frequency", 1.2)
-    speed = kwargs.get("speed", 0.4)
+    amplitude = kwargs.get("amplitude", 0.15) * 3
+    frequency = kwargs.get("frequency", 1.2) * 2.0
 
     x, y, z = vertex[0], vertex[1], vertex[2]
-    wave = np.sin(frequency * x + time * speed) * np.cos(frequency * y + time * speed)
+    wave = np.sin(frequency * x) * np.cos(frequency * y)
     displacement = normal * wave * amplitude
 
     displaced = [x + displacement[0],
@@ -62,19 +57,48 @@ def waveVertexShader(vertex, **kwargs):
     z_t = transformed[2] / w
     return [x_t, y_t, z_t]
 
-def waveFragmentShader(base_color, normal, view_dir):
-    """
-    Iluminación difusa suave que mezcla con el color base.
-    """
-    light_dir = normalize(np.array([0.4, 0.7, 0.5]))
-    ambient = 0.35
-    diff = max(0.0, np.dot(normal, light_dir))
+def copperFragmentShader(base_color, normal, view_dir):
 
-    base = np.array(base_color, dtype=float)
-    color = base * (ambient + 0.65 * diff)
-
+    copper_color = np.array([0.72, 0.45, 0.2], dtype=float)  
+    
+    light_dir = normalize(np.array([0.5, 0.8, 0.6]))
+    
+    ambient = 0.25
+    
+    ndotl = max(0.0, np.dot(normal, light_dir))
+    diffuse = ndotl * 0.8
+    
+    reflect_dir = 2.0 * np.dot(normal, light_dir) * normal - light_dir
+    reflect_dir = normalize(reflect_dir)
+    spec_intensity = max(0.0, np.dot(reflect_dir, view_dir))
+    specular = (spec_intensity ** 20) * 0.7 
+    
     ndotv = max(0.0, np.dot(normal, view_dir))
-    edge = 0.03 * (1 - ndotv)
-    color = np.clip(color + edge, 0, 1)
+    fresnel = (1.0 - ndotv) ** 2.0
+    
+    final_color = copper_color * (ambient + diffuse)
+    
+    copper_specular = np.array([1.0, 0.8, 0.4])  
+    final_color += copper_specular * specular
+    
+    rim_intensity = fresnel * 0.35
+    rim_color = np.array([0.9, 0.7, 0.3])
+    final_color += rim_intensity * rim_color
+    
+    final_color = np.clip(final_color, 0, 1)
+    
+    return final_color.tolist(), 1.0
 
-    return color.tolist(), 1.0
+def bwFragmentShader(base_color, normal, view_dir):
+
+    light_dir = normalize(np.array([0.0, 0.0, 1.0]))
+    ndotl = max(0.0, np.dot(normal, light_dir))
+    ndotv = max(0.0, np.dot(normal, view_dir))
+
+    if ndotv < 0.3:
+        return [0.0, 0.0, 0.0], 1.0
+
+    if ndotl > 0.5:
+        return [1.0, 1.0, 1.0], 1.0
+    else:
+        return [0.0, 0.0, 0.0], 1.0
